@@ -1,4 +1,4 @@
-# pandora-box
+# pandora-box-react
 
 A **Puck-free, framework-agnostic runtime** that renders low-code builder JSON with
 **your own components**. Give it the page document + a component registry + the manifest;
@@ -6,7 +6,7 @@ it walks the JSON and renders. The same document renders on **React (web)** and
 **React Native** — only the registry differs. No editor, no Puck, no design-system lock-in.
 
 ```bash
-npm install pandora-box
+npm install pandora-box-react
 ```
 
 > Peer dependency: `react >= 18`.
@@ -14,7 +14,7 @@ npm install pandora-box
 ## Quick start
 
 ```tsx
-import { PageRuntime } from 'pandora-box';
+import { PageRuntime } from 'pandora-box-react';
 import { registry } from './my-registry';        // type id → your component
 import manifest from './manifest.generated.json'; // emitted by your builder/extractor
 
@@ -36,7 +36,7 @@ export function Page({ doc, locale }) {
 Bind your registry + manifest (+ an optional provider) once, get a tiny `<Runtime doc locale />`:
 
 ```tsx
-import { createRuntime } from 'pandora-box';
+import { createRuntime } from 'pandora-box-react';
 import { registry } from './my-registry';
 import manifest from './manifest.generated.json';
 import { ThemeProvider } from './theme'; // optional design-system provider
@@ -57,7 +57,7 @@ export const PageRuntime = createRuntime({
 Same component, native registry — the document JSON is identical across platforms:
 
 ```tsx
-import { createRuntime } from 'pandora-box';
+import { createRuntime } from 'pandora-box-react';
 import { registry } from './my-registry.native'; // your RN components by the same type ids
 import manifest from './manifest.generated.json';
 

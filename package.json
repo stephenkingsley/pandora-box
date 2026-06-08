@@ -1,5 +1,5 @@
 {
-    "name": "pandora-box",
+    "name": "pandora-box-react",
     "version": "0.1.0",
     "description": "Puck-free, framework-agnostic runtime that renders low-code builder JSON with your own components (React web + React Native).",
     "type": "module",
