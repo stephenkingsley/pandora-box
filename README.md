@@ -77,12 +77,14 @@ export const PageRuntime = createRuntime({ registry, manifest });
 
 | export | description |
 | --- | --- |
-| `PageRuntime` | `{ doc, registry, manifest, locale?, fallbackLocale?, fallback?, wrapper? }` → renders the page |
-| `createRuntime` | pre-bind `{ registry, manifest, wrapper?, fallbackLocale? }` → `(props) => <Runtime/>` |
-| `Render` | the low-level walker: `{ data, registry, manifest, locale?, fallbackLocale?, fallback? }` |
+| `PageRuntime` | `{ doc, registry, manifest, locale?, fallbackLocale?, fallback?, wrapper?, onAction? }` → renders the page |
+| `createRuntime` | pre-bind `{ registry, manifest, wrapper?, fallbackLocale?, onAction? }` → `(props) => <Runtime/>` |
+| `Render` | the low-level walker: `{ data, registry, manifest, locale?, fallbackLocale?, fallback?, onAction? }` |
 | `resolveLocalized(value, locale?, fallback?)` | resolve a `LocalizedString` to a string |
 | `isLocalizedMap(value)` | is a value a `{ locale: string }` map? |
-| types | `DocData`, `Node`, `Manifest`, `ComponentManifest`, `ManifestField`, `FieldDescriptor`, `LocalizedString` |
+| `resolveMedia(value)` / `isMediaRef(value)` | resolve a `{ $media }` image reference to its snapshot URL |
+| `isAction(value)` | is a value a usable declarative `Action`? |
+| types | `DocData`, `Node`, `Manifest`, `ComponentManifest`, `ManifestField`, `FieldDescriptor`, `LocalizedString`, `MediaRef`, `MediaValue`, `Action`, `ActionTarget` |
 
 ## i18n
 
@@ -95,6 +97,39 @@ Text props can be a plain string **or** a `{ locale: string }` map:
 
 The runtime resolves `text` to `locale` (→ `fallbackLocale` → first available → as-is). Plain
 strings keep working unchanged, so localization is fully backward-compatible.
+
+## Media (`$media`)
+
+An `image` field's value can be a plain URL **or** a hybrid media reference carrying a CMS
+asset id plus a denormalized snapshot:
+
+```jsonc
+{ "src": { "$media": { "provider": "contentful", "kind": "asset", "id": "6WoO…", "url": "https://images.ctfassets.net/…/2.jpg" } } }
+```
+
+The runtime resolves it to the snapshot `url` before it reaches your component (top-level
+and inside array rows). Plain URL strings pass through unchanged.
+
+## Actions (`onAction`)
+
+Documents are props-only JSON, so interactions are stored as DATA — an `action` descriptor
+(`{ type: 'navigate', href }` or `{ type: 'event', name, payload? }`). The runtime turns it
+into a real `onClick` that calls YOUR `onAction` dispatcher (top-level `action` prop and
+per-row inside `array` fields with an `action` item field):
+
+```tsx
+<PageRuntime
+  doc={doc}
+  registry={registry}
+  manifest={manifest}
+  onAction={(action) => {
+    if (action.type === 'navigate') openWebview(action.href);
+  }}
+/>
+```
+
+The host decides what navigation means (web `location`, in-app webview, RN navigator) —
+the document stays portable.
 
 ## License
 

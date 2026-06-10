@@ -13,6 +13,18 @@ export {
     type BoundRuntimeProps,
 } from './runtime';
 export { resolveLocalized, isLocalizedMap } from './i18n';
+export { resolveMedia, isMediaRef, type MediaRef, type MediaValue } from './media';
+export { isAction, type Action, type ActionTarget } from './action';
+export {
+    resolveBinding,
+    mapItem,
+    getByPath,
+    isDataBinding,
+    type DataBinding,
+    type FieldMap,
+    type MapRule,
+    type TransformFns,
+} from './mapping';
 export type {
     DocData,
     Node,

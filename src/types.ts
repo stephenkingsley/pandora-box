@@ -23,6 +23,9 @@ export type FieldDescriptor =
     | { kind: 'slot' }
     | { kind: 'color' }
     | { kind: 'image' }
+    | { kind: 'url' }
+    | { kind: 'action' }
+    | { kind: 'dataMap'; itemFields?: ManifestField[] }
     | { kind: 'array'; itemFields: ManifestField[]; itemLabel?: string };
 
 export interface ManifestField {

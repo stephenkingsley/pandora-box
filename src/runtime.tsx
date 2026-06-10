@@ -1,5 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { DocData, Manifest, Node } from './types';
+import type { Action } from './action';
+import type { TransformFns } from './mapping';
 import { Render, type ComponentRegistry } from './render';
 
 export interface PageRuntimeProps {
@@ -15,6 +17,12 @@ export interface PageRuntimeProps {
     fallbackLocale?: string;
     /** Rendered when a `node.type` has no registered component. */
     fallback?: (node: Node) => ReactNode;
+    /** Host dispatcher for declarative `action` props (click) — navigate, emit, … */
+    onAction?: (action: Action, info?: { node?: Node }) => void;
+    /** Raw server data per binding id — data-bound components map `bindings[source]` onto `items`. */
+    bindings?: Record<string, unknown>;
+    /** Host transform functions referenced by a field map's `transform`. */
+    transforms?: TransformFns;
     /**
      * Optional wrapper around the rendered page — e.g. a design-system provider that
      * sets up theme tokens / locale (dp-design's `ConfigProvider`). Receives `locale`.
@@ -34,6 +42,9 @@ export function PageRuntime({
     locale,
     fallbackLocale,
     fallback,
+    onAction,
+    bindings,
+    transforms,
     wrapper: Wrapper,
 }: PageRuntimeProps) {
     const content = (
@@ -44,6 +55,9 @@ export function PageRuntime({
             locale={locale}
             fallbackLocale={fallbackLocale}
             fallback={fallback}
+            onAction={onAction}
+            bindings={bindings}
+            transforms={transforms}
         />
     );
     return Wrapper ? <Wrapper locale={locale}>{content}</Wrapper> : content;
@@ -54,6 +68,10 @@ export interface RuntimeConfig {
     manifest: Manifest;
     wrapper?: ComponentType<{ locale?: string; children: ReactNode }>;
     fallbackLocale?: string;
+    /** Default `onAction` dispatcher for documents rendered by this runtime. */
+    onAction?: (action: Action, info?: { node?: Node }) => void;
+    /** Host transform functions (static) shared by every render of this runtime. */
+    transforms?: TransformFns;
 }
 
 /** Per-render props for a runtime pre-bound with {@link createRuntime}. */
@@ -62,6 +80,12 @@ export interface BoundRuntimeProps {
     locale?: string;
     fallbackLocale?: string;
     fallback?: (node: Node) => ReactNode;
+    /** Overrides the config-level `onAction` for this render. */
+    onAction?: (action: Action, info?: { node?: Node }) => void;
+    /** Raw server data per binding id — data-bound components map `bindings[source]` onto `items`. */
+    bindings?: Record<string, unknown>;
+    /** Overrides / extends the config-level transform functions. */
+    transforms?: TransformFns;
 }
 
 /**
@@ -76,7 +100,7 @@ export interface BoundRuntimeProps {
  *     <PageRuntime doc={pageJson} locale="zh" />
  */
 export function createRuntime(config: RuntimeConfig) {
-    return function BoundPageRuntime({ doc, locale, fallbackLocale, fallback }: BoundRuntimeProps) {
+    return function BoundPageRuntime({ doc, locale, fallbackLocale, fallback, onAction, bindings, transforms }: BoundRuntimeProps) {
         return (
             <PageRuntime
                 doc={doc}
@@ -86,6 +110,9 @@ export function createRuntime(config: RuntimeConfig) {
                 locale={locale}
                 fallbackLocale={fallbackLocale ?? config.fallbackLocale}
                 fallback={fallback}
+                onAction={onAction ?? config.onAction}
+                bindings={bindings}
+                transforms={transforms ?? config.transforms}
             />
         );
     };
