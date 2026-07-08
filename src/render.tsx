@@ -4,6 +4,7 @@ import { resolveLocalized } from './i18n';
 import { resolveMedia } from './media';
 import { isAction, type Action } from './action';
 import { isDataBinding, resolveBinding, type TransformFns } from './mapping';
+import { evalCondition, isNodeHidden, type Condition, type Flags } from './visibility';
 
 /** Keeps one misbehaving component from crashing the whole render. */
 class Boundary extends Component<{ name: string; children?: ReactNode }, { failed: boolean }> {
@@ -42,11 +43,18 @@ export interface RenderProps {
     bindings?: Record<string, unknown>;
     /** Host-registered transform functions referenced by a field map's `transform` (escape hatch). */
     transforms?: TransformFns;
+    /**
+     * Feature-flag / entitlement map the host fetched (e.g. `{ fastTrack:false, esim:true }`).
+     * A node's reserved `visibleWhen` condition is evaluated against this and the node is hidden
+     * when it fails. Absent (undefined) → visibility is NOT evaluated (everything renders), so a
+     * document with conditions is safe under a host that doesn't supply flags.
+     */
+    flags?: Flags;
 }
 
 type Ctx = Pick<
     RenderProps,
-    'registry' | 'manifest' | 'fallback' | 'locale' | 'fallbackLocale' | 'onAction' | 'bindings' | 'transforms'
+    'registry' | 'manifest' | 'fallback' | 'locale' | 'fallbackLocale' | 'onAction' | 'bindings' | 'transforms' | 'flags'
 >;
 
 /** Turn a mapped item's declarative `action` into an `onClick` the card component wires up. */
@@ -106,9 +114,37 @@ function resolveValue(field: ManifestField | undefined, value: unknown, ctx: Ctx
     return value;
 }
 
+/**
+ * For `hideWhenEmpty`: true when the node has gated slot children (children with a `visibleWhen`)
+ * and NONE of them are currently visible — so a section whose entire entitlement-gated content
+ * dropped out collapses (its static heading included). Ungated children are ignored for the check.
+ */
+function gatedChildrenAllHidden(node: Node, ctx: Ctx): boolean {
+    const comp = findComponent(ctx.manifest, node.type);
+    let hasGated = false;
+    for (const f of comp?.fields ?? []) {
+        if (f.field.kind !== 'slot') continue;
+        const kids = node.props[f.name];
+        if (!Array.isArray(kids)) continue;
+        for (const kid of kids as Node[]) {
+            const vw = kid?.props?.visibleWhen as Condition | undefined;
+            if (vw == null) continue;
+            hasGated = true;
+            if (evalCondition(vw, ctx.flags!)) return false;
+        }
+    }
+    return hasGated;
+}
+
 function renderNode(node: Node, ctx: Ctx): ReactNode {
     const Comp = ctx.registry[node.type];
     if (!Comp) return ctx.fallback ? ctx.fallback(node) : null;
+
+    // ── visibility (host-resolved) — only gate when the host actually supplied a flags map ──
+    if (ctx.flags) {
+        if (isNodeHidden(node.props, ctx.flags)) return null;
+        if (node.props.hideWhenEmpty && gatedChildrenAllHidden(node, ctx)) return null;
+    }
 
     const fieldByName = new Map<string, ManifestField>(
         (findComponent(ctx.manifest, node.type)?.fields ?? []).map((f) => [f.name, f]),
@@ -119,6 +155,9 @@ function renderNode(node: Node, ctx: Ctx): ReactNode {
     for (const [key, value] of Object.entries(rest)) {
         props[key] = resolveValue(fieldByName.get(key), value, ctx);
     }
+    // reserved visibility props belong to the walker — never forward them to the component
+    delete props.visibleWhen;
+    delete props.hideWhenEmpty;
 
     // data binding: map the project's real data onto `items`, overriding the static example.
     // When no data is supplied for the source, the component keeps its configured items.
@@ -162,6 +201,7 @@ export function Render({
     onAction,
     bindings,
     transforms,
+    flags,
 }: RenderProps) {
     return renderList(data.content, {
         registry,
@@ -172,5 +212,6 @@ export function Render({
         onAction,
         bindings,
         transforms,
+        flags,
     });
 }

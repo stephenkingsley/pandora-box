@@ -25,6 +25,7 @@ export {
     type MapRule,
     type TransformFns,
 } from './mapping';
+export { evalCondition, isNodeHidden, type Condition, type Flags, type Visibility } from './visibility';
 export type {
     DocData,
     Node,

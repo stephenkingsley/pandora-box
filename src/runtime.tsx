@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 import type { DocData, Manifest, Node } from './types';
 import type { Action } from './action';
 import type { TransformFns } from './mapping';
+import type { Flags } from './visibility';
 import { Render, type ComponentRegistry } from './render';
 
 export interface PageRuntimeProps {
@@ -23,6 +24,8 @@ export interface PageRuntimeProps {
     bindings?: Record<string, unknown>;
     /** Host transform functions referenced by a field map's `transform`. */
     transforms?: TransformFns;
+    /** Feature-flag / entitlement map — a node's `visibleWhen` is evaluated against it. */
+    flags?: Flags;
     /**
      * Optional wrapper around the rendered page — e.g. a design-system provider that
      * sets up theme tokens / locale (dp-design's `ConfigProvider`). Receives `locale`.
@@ -45,6 +48,7 @@ export function PageRuntime({
     onAction,
     bindings,
     transforms,
+    flags,
     wrapper: Wrapper,
 }: PageRuntimeProps) {
     const content = (
@@ -58,6 +62,7 @@ export function PageRuntime({
             onAction={onAction}
             bindings={bindings}
             transforms={transforms}
+            flags={flags}
         />
     );
     return Wrapper ? <Wrapper locale={locale}>{content}</Wrapper> : content;
@@ -86,6 +91,8 @@ export interface BoundRuntimeProps {
     bindings?: Record<string, unknown>;
     /** Overrides / extends the config-level transform functions. */
     transforms?: TransformFns;
+    /** Feature-flag / entitlement map — nodes' `visibleWhen` conditions evaluate against it. */
+    flags?: Flags;
 }
 
 /**
@@ -100,7 +107,7 @@ export interface BoundRuntimeProps {
  *     <PageRuntime doc={pageJson} locale="zh" />
  */
 export function createRuntime(config: RuntimeConfig) {
-    return function BoundPageRuntime({ doc, locale, fallbackLocale, fallback, onAction, bindings, transforms }: BoundRuntimeProps) {
+    return function BoundPageRuntime({ doc, locale, fallbackLocale, fallback, onAction, bindings, transforms, flags }: BoundRuntimeProps) {
         return (
             <PageRuntime
                 doc={doc}
@@ -113,6 +120,7 @@ export function createRuntime(config: RuntimeConfig) {
                 onAction={onAction ?? config.onAction}
                 bindings={bindings}
                 transforms={transforms ?? config.transforms}
+                flags={flags}
             />
         );
     };

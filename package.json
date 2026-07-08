@@ -1,6 +1,6 @@
 {
     "name": "pandora-box-react",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "Puck-free, framework-agnostic runtime that renders low-code builder JSON with your own components (React web + React Native).",
     "type": "module",
     "main": "./dist/index.cjs",
