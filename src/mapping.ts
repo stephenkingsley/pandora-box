@@ -54,7 +54,8 @@ export function getByPath(obj: unknown, path: string): unknown {
 
 const TEMPLATE_RE = /\{\{\s*([^}]+?)\s*\}\}/g;
 const HAS_TEMPLATE = /\{\{[^}]+\}\}/;
-const hasTemplate = (s: string) => HAS_TEMPLATE.test(s);
+/** True when a string carries at least one `{{ … }}` slot. */
+export const hasTemplate = (s: string) => HAS_TEMPLATE.test(s);
 
 interface TemplateFilter {
     name: string;
@@ -80,14 +81,41 @@ function parseMapArg(arg: string): Record<string, string> {
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** `…T14:00:00+01:00` → 60. `…Z` → 0. No offset in the string → null. */
+function isoOffsetMinutes(v: unknown): number | null {
+    if (typeof v !== 'string') return null;
+    const m = /([+-])(\d{2}):?(\d{2})$/.exec(v);
+    if (m) return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
+    return /[Zz]$/.test(v) ? 0 : null;
+}
+
+/**
+ * The wall-clock parts to print for a timestamp.
+ *
+ * An ISO string carries its own offset, and that offset is the whole point: something scheduled
+ * for 14:00 in London is 14:00 to everyone who looks at it, including someone reading their phone
+ * in Singapore. Reading it with `getHours()` re-states it in the DEVICE's timezone, which silently
+ * turns that 14:00 into 21:00 — a number that is wrong and looks deliberate.
+ *
+ * So a value that says where it is gets printed where it is. Only a value that never said —
+ * a bare `2026-06-08T14:00` or an epoch number — falls back to the device.
+ */
+function wallClock(v: unknown, d: Date) {
+    const off = isoOffsetMinutes(v);
+    if (off == null) return { dd: d.getDate(), mo: d.getMonth(), yr: d.getFullYear(), hh: d.getHours(), mi: d.getMinutes() };
+    const t = new Date(d.getTime() + off * 60_000);
+    return { dd: t.getUTCDate(), mo: t.getUTCMonth(), yr: t.getUTCFullYear(), hh: t.getUTCHours(), mi: t.getUTCMinutes() };
+}
+
 function formatValue(v: unknown, fmt: 'date' | 'datetime' | 'time'): unknown {
     const d = v instanceof Date ? v : new Date(v as string | number);
     if (Number.isNaN(d.getTime())) return v;
-    const dd = String(d.getDate()).padStart(2, '0');
-    const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    if (fmt === 'date') return `${dd} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+    const { dd, mo, yr, hh, mi } = wallClock(v, d);
+    const day = String(dd).padStart(2, '0');
+    const time = `${String(hh).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
+    if (fmt === 'date') return `${day} ${MONTHS[mo]} ${yr}`;
     if (fmt === 'time') return time;
-    return `${dd} ${MONTHS[d.getMonth()]} ${d.getFullYear()} • ${time}`;
+    return `${day} ${MONTHS[mo]} ${yr} • ${time}`;
 }
 
 function applyFilter(value: unknown, f: TemplateFilter, raw: Record<string, unknown>, transforms?: TransformFns): unknown {
@@ -116,7 +144,8 @@ function applyFilter(value: unknown, f: TemplateFilter, raw: Record<string, unkn
     }
 }
 
-function applyTemplate(tpl: string, raw: unknown, transforms?: TransformFns): string {
+/** Substitute `{{ path | filter | … }}` slots in `tpl`, reading paths out of `raw`. */
+export function applyTemplate(tpl: string, raw: unknown, transforms?: TransformFns): string {
     const row = (raw ?? {}) as Record<string, unknown>;
     return tpl.replace(TEMPLATE_RE, (_m, expr: string) => {
         const { path, filters } = parseExpr(expr);

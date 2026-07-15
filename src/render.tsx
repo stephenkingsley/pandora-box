@@ -3,7 +3,7 @@ import type { DocData, Manifest, ManifestField, Node } from './types';
 import { resolveLocalized } from './i18n';
 import { resolveMedia } from './media';
 import { isAction, type Action } from './action';
-import { isDataBinding, resolveBinding, type TransformFns } from './mapping';
+import { applyTemplate, hasTemplate, isDataBinding, resolveBinding, type TransformFns } from './mapping';
 import { evalCondition, isNodeHidden, type Condition, type Flags } from './visibility';
 
 /** Keeps one misbehaving component from crashing the whole render. */
@@ -36,9 +36,17 @@ export interface RenderProps {
     /** Host dispatcher for a component's declarative `action` (click) — navigate, emit, … */
     onAction?: (action: Action, info?: { node?: Node }) => void;
     /**
-     * Raw server data per binding id. A data-bound component's `binding.source` looks up here;
-     * the runtime maps the array onto the component's `items` via the saved field map. Absent /
-     * missing source → the component keeps its static example.
+     * The data the host fetched, for the document to read. Two ways in:
+     *
+     * - Any text prop may carry `{{ name }}` slots, filled from here — `"Hi {{ firstName }}"`, or
+     *   `{{ a.b }}` to reach into a nested object. This is how a one-off value gets into a heading
+     *   or a paragraph; no component needs to know about it. The shape is entirely yours: the
+     *   engine reads the paths the document asks for and knows nothing else about your data.
+     * - A list component's `binding.source` names an ARRAY here, which is mapped onto its `items`
+     *   via the saved field map.
+     *
+     * Absent, or a path that isn't here → the slot renders empty and the rest of the sentence
+     * still ships. Nothing else in the document is affected.
      */
     bindings?: Record<string, unknown>;
     /** Host-registered transform functions referenced by a field map's `transform` (escape hatch). */
@@ -70,16 +78,33 @@ function findComponent(manifest: Manifest, type: string) {
 }
 
 /**
+ * Fill any `{{ … }}` slots in an already-localized string from the host's `bindings`.
+ *
+ * Runs AFTER the locale is picked, so each language writes its own sentence around the same
+ * values: two locales can order or inflect the sentence differently and still read the same data.
+ * A string with no slots is returned untouched, so this costs nothing for the static copy that is
+ * most of a page.
+ */
+function fillTemplate(value: unknown, ctx: Ctx): unknown {
+    if (typeof value !== 'string' || !hasTemplate(value)) return value;
+    // Fill even when the host passed nothing. `{{ … }}` is the AUTHOR's notation; a user
+    // must never see it, and a host that forgot to wire `bindings` is exactly when they would. The
+    // editor canvas has its own renderer and never reaches here, so there is no authoring view to
+    // protect — an unfilled slot here always means the data did not arrive.
+    return applyTemplate(value, ctx.bindings ?? {}, ctx.transforms);
+}
+
+/**
  * Turn a saved prop value into the real React prop: recurse into slots/arrays, resolve
- * localized text (a `{ locale: string }` map) to the active language, resolve `$media`
- * image references to their snapshot URL, and turn per-row declarative actions into
- * `onClick` handlers that call the host's `onAction` dispatcher.
+ * localized text (a `{ locale: string }` map) to the active language and fill its `{{ … }}`
+ * slots from the host's data, resolve `$media` image references to their snapshot URL, and turn
+ * per-row declarative actions into `onClick` handlers that call the host's `onAction` dispatcher.
  */
 function resolveValue(field: ManifestField | undefined, value: unknown, ctx: Ctx): unknown {
     if (!field) return value;
     const kind = field.field.kind;
     if (kind === 'text' || kind === 'textarea' || kind === 'url') {
-        return resolveLocalized(value, ctx.locale, ctx.fallbackLocale);
+        return fillTemplate(resolveLocalized(value, ctx.locale, ctx.fallbackLocale), ctx);
     }
     if (kind === 'image') {
         return resolveMedia(value);
@@ -96,7 +121,7 @@ function resolveValue(field: ManifestField | undefined, value: unknown, ctx: Ctx
                 if (itf.field.kind === 'slot' && Array.isArray(v)) {
                     row[itf.name] = renderList(v as Node[], ctx);
                 } else if (itf.field.kind === 'text' || itf.field.kind === 'textarea' || itf.field.kind === 'url') {
-                    row[itf.name] = resolveLocalized(v, ctx.locale, ctx.fallbackLocale);
+                    row[itf.name] = fillTemplate(resolveLocalized(v, ctx.locale, ctx.fallbackLocale), ctx);
                 } else if (itf.field.kind === 'image') {
                     row[itf.name] = resolveMedia(v);
                 } else if (itf.field.kind === 'action') {

@@ -200,13 +200,15 @@ export const PageRuntime = createRuntime({ registry, manifest });
 
 | export | description |
 | --- | --- |
-| `PageRuntime` | `{ doc, registry, manifest, locale?, fallbackLocale?, fallback?, wrapper?, onAction? }` → renders the page |
+| `PageRuntime` | `{ doc, registry, manifest, locale?, fallbackLocale?, fallback?, wrapper?, onAction?, bindings?, transforms?, flags? }` → renders the page |
 | `createRuntime` | pre-bind `{ registry, manifest, wrapper?, fallbackLocale?, onAction? }` → `(props) => <Runtime/>` |
-| `Render` | the low-level walker: `{ data, registry, manifest, locale?, fallbackLocale?, fallback?, onAction? }` |
+| `Render` | the low-level walker: `{ data, registry, manifest, locale?, fallbackLocale?, fallback?, onAction?, bindings?, transforms?, flags? }` |
 | `resolveLocalized(value, locale?, fallback?)` | resolve a `LocalizedString` to a string |
 | `isLocalizedMap(value)` | is a value a `{ locale: string }` map? |
 | `resolveMedia(value)` / `isMediaRef(value)` | resolve a `{ $media }` image reference to its snapshot URL |
 | `isAction(value)` | is a value a usable declarative `Action`? |
+| `applyTemplate(tpl, data)` / `hasTemplate(s)` | fill / detect `{{ … }}` slots — the same functions the walker uses |
+| `resolveBinding(rows, fields)` / `mapItem` / `getByPath` | map a raw array onto a list component's `items` |
 | types | `DocData`, `Node`, `Manifest`, `ComponentManifest`, `ManifestField`, `FieldDescriptor`, `LocalizedString`, `MediaRef`, `MediaValue`, `Action`, `ActionTarget` |
 
 ## i18n
@@ -253,6 +255,44 @@ per-row inside `array` fields with an `action` item field):
 
 The host decides what navigation means (web `location`, in-app webview, RN navigator) —
 the document stays portable.
+
+## Data (`bindings`)
+
+Same idea as actions: the document says WHAT it wants, you fetch it and pass it in. Any text
+prop can carry `{{ … }}` slots, filled from `bindings` — an email template, basically:
+
+```jsonc
+{ "type": "Typography", "props": {
+    "text": "{{ guests }} people at {{ time }} on {{ date }}" } }
+```
+
+```tsx
+<PageRuntime doc={doc} registry={registry} manifest={manifest}
+  bindings={{ guests: 2, time: '14:00', date: '8 June 2026' }} />
+```
+
+The shape is yours. Use `{{ a.b }}` to reach into a nested object, which is also how several
+sources coexist without colliding:
+
+```tsx
+bindings={{ booking: { time: '14:00' }, flight: { time: '16:30' } }}
+// "{{ booking.time }}" and "{{ flight.time }}" stay distinct
+```
+
+The engine never interprets a value — it substitutes what you passed, so a value already
+formatted the way you want it is the simplest thing that works. If you'd rather format in the
+page, `{{ at | date }}` / `| time` / `| upper` / `| lower` / `| default:x` / `| map:A=x,B=y`
+are available, and `| transform:name` calls one of your own `transforms` functions.
+
+Dates keep the offset the value carries: `2026-06-08T14:00:00+01:00` renders as `14:00` on every
+device, not re-stated in the reader's timezone. A value with no offset (`2026-06-08T14:00`, or an
+epoch number) never said where it was, so it falls back to the device.
+
+A path that isn't in `bindings` renders empty and the rest of the sentence still ships. Text with
+no `{{ … }}` is untouched, so this costs nothing for ordinary copy.
+
+For a LIST, a data-bound component's `binding.source` names an array in `bindings` and the saved
+field map shapes each row onto its `items`.
 
 ## License
 

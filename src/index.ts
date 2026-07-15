@@ -20,6 +20,8 @@ export {
     mapItem,
     getByPath,
     isDataBinding,
+    applyTemplate,
+    hasTemplate,
     type DataBinding,
     type FieldMap,
     type MapRule,
